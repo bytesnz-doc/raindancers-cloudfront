@@ -113,12 +113,13 @@ def get_federated_token(sts_audience):
         raise
 
 
-def exchange_refresh_token(refresh_token, tenant_id, client_id, sts_audience):
+def exchange_refresh_token(refresh_token, tenant_id, client_id, sts_audience, authentication_domain='login.microsoftonline.com'):
     """Exchange a refresh token for new tokens via Entra's /token endpoint.
 
     Args:
         refresh_token: The stored Entra refresh token.
         tenant_id: Entra tenant GUID.
+        authentication_domain: Domain of the Entra authentication endpoints.
         client_id: App registration client ID.
         sts_audience: STS audience for federated credential.
 
@@ -128,7 +129,7 @@ def exchange_refresh_token(refresh_token, tenant_id, client_id, sts_audience):
     Raises:
         urllib.error.HTTPError: If Entra returns an error.
     """
-    token_url = f'https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/token'
+    token_url = f'https://{authentication_domain}/{tenant_id}/oauth2/v2.0/token'
     client_assertion = get_federated_token(sts_audience)
 
     data = {
@@ -177,10 +178,11 @@ def issue_session_jwt(payload_claims, secret):
 def build_login_redirect(config):
     """Build redirect URL to Entra login (when refresh fails)."""
     tenant_id = config['azure_tenant_id']
+    authentication_domain = config.get('azure_authentication_domain', 'login.microsoftonline.com')
     client_id = config['azure_client_id']
     redirect_uri = config['redirect_uri']
     return (
-        f'https://login.microsoftonline.com/{tenant_id}/oauth2/v2.0/authorize'
+        f'https://{authentication_domain}/{tenant_id}/oauth2/v2.0/authorize'
         f'?client_id={urllib.parse.quote(client_id)}'
         f'&redirect_uri={urllib.parse.quote(redirect_uri)}'
         f'&response_type=code'
@@ -268,7 +270,8 @@ def lambda_handler(event, context):
             stored_refresh_token,
             config['azure_tenant_id'],
             config['azure_client_id'],
-            config.get('sts_audience', 'api://AzureADTokenExchange')
+            config.get('sts_audience', 'api://AzureADTokenExchange'),
+            config.get('azure_authentication_domain', 'login.microsoftonline.com'),
         )
     except urllib.error.HTTPError as e:
         error_body = e.read().decode('utf-8') if hasattr(e, 'read') else ''
